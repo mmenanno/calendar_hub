@@ -43,7 +43,7 @@ end
 gem "faraday"
 gem "nokogiri"
 
-# ActiveSupport 8.1 calls JSON.parse with a positional options hash, which json 3 rejects.
+# Stay below the next major version so that upgrade is made on purpose.
 gem "json", "< 4"
 
 # Windows does not include zoneinfo files, so bundle the tzinfo-data gem
