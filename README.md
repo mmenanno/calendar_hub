@@ -121,8 +121,8 @@ Notes:
 
 ### GitHub Container Registry
 
-- `.github/workflows/deploy.yml` builds a multi-arch (`linux/amd64`, `linux/arm64`) image and pushes `ghcr.io/<owner>/calendar_hub` on every push to `main`.
-- Every build is tagged `latest` and `sha-<commit>`. When `VERSION` changes, the build is also tagged with that version and a GitHub Release is created.
+- `.github/workflows/deploy.yml` builds a multi-arch (`linux/amd64`, `linux/arm64`) image and pushes `ghcr.io/<owner>/calendar_hub` when a push to `main` changes `VERSION`. It can also be run manually from the Actions tab; other merges don't publish an image.
+- Every build is tagged `latest`, `sha-<commit>` and the version in `VERSION`. A GitHub Release is created when that version doesn't have one yet.
 
 ## Backups & restore
 
