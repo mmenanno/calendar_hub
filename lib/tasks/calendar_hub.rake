@@ -6,4 +6,12 @@ namespace :calendar_hub do
     path = CalendarHub::Backup.run
     puts "Backup written to #{path}"
   end
+
+  namespace :backup do
+    desc "Snapshot the databases and key store if a migration is pending (run before db:prepare)"
+    task pre_migration: :environment do
+      path = CalendarHub::Backup.run_before_migrations
+      puts "Pending migrations found, backup written to #{path}" if path
+    end
+  end
 end
