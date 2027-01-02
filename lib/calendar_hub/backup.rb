@@ -10,12 +10,16 @@ module CalendarHub
   #
   #   CalendarHub::Backup.run # => #<Pathname storage/backups/calendar_hub-20260101-030000>
   #
+  # The container also takes one before it migrates a database (see
+  # run_before_migrations).
+  #
   # Configure with CALENDAR_HUB_BACKUP_DIR (default storage/backups) and
   # CALENDAR_HUB_BACKUP_KEEP (default 7 snapshots).
   class Backup
     DIR_ENV_KEY = "CALENDAR_HUB_BACKUP_DIR"
     KEEP_ENV_KEY = "CALENDAR_HUB_BACKUP_KEEP"
     DEFAULT_KEEP = 7
+    PRE_MIGRATION_SUBDIR = "pre_migration"
     PREFIX = "calendar_hub-"
     SNAPSHOT_PATTERN = /\A#{PREFIX}\d{8}-\d{6}\z/
     BUSY_TIMEOUT_MS = 30_000
@@ -23,6 +27,13 @@ module CalendarHub
     class << self
       def run(**)
         new(**).run
+      end
+
+      # Snapshots only if a database has pending migrations. These snapshots are
+      # kept apart so that upgrades and scheduled backups don't prune each other.
+      def run_before_migrations(dir: default_dir, **)
+        backup = new(dir: Pathname.new(dir).join(PRE_MIGRATION_SUBDIR), **)
+        backup.run if backup.pending_migrations?
       end
 
       def default_dir
@@ -64,6 +75,16 @@ module CalendarHub
       FileUtils.rm_rf(partial) if partial&.exist?
     end
 
+    # Databases that don't exist yet are skipped: there's nothing to protect, and
+    # connecting would create the file.
+    def pending_migrations?
+      database_configs.any? do |db_config|
+        ActiveRecord::PendingMigrationConnection.with_temporary_pool(db_config) do |pool|
+          pool.migration_context.needs_migration?
+        end
+      end
+    end
+
     # Snapshot directories, oldest first.
     def snapshots
       return [] unless dir.directory?
@@ -73,14 +94,18 @@ module CalendarHub
 
     private
 
-    def database_paths
-      ActiveRecord::Base.configurations.configs_for(env_name: @env).filter_map do |db_config|
-        next unless db_config.adapter.to_s.start_with?("sqlite")
-        next if db_config.database.blank? || db_config.database.start_with?(":memory:", "file::memory:")
+    # The configured SQLite databases whose files exist.
+    def database_configs
+      ActiveRecord::Base.configurations.configs_for(env_name: @env).select do |db_config|
+        next false unless db_config.adapter.to_s.start_with?("sqlite")
+        next false if db_config.database.blank? || db_config.database.start_with?(":memory:", "file::memory:")
 
-        path = Pathname.new(File.expand_path(db_config.database, Rails.root))
-        path if path.exist?
-      end.uniq
+        File.exist?(File.expand_path(db_config.database, Rails.root))
+      end
+    end
+
+    def database_paths
+      database_configs.map { |db_config| Pathname.new(File.expand_path(db_config.database, Rails.root)) }.uniq
     end
 
     def snapshot_database(source, destination)

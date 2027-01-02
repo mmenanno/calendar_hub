@@ -132,6 +132,7 @@ Everything the app needs lives in `storage/`: the SQLite databases (in productio
 
 - `BackupJob` takes a snapshot automatically once it is scheduled in `config/recurring.yml` (daily by default).
 - Run one on demand with `bin/rails calendar_hub:backup` (in Docker: `docker exec calendar_hub bin/rails calendar_hub:backup`).
+- The container takes one itself when a new version has database migrations to run, before running them. These go to `pre_migration/` inside the backup directory, with their own `CALENDAR_HUB_BACKUP_KEEP` limit. If the backup fails, the app doesn't start.
 
 Each run writes `calendar_hub-YYYYMMDD-HHMMSS/` (UTC) under `CALENDAR_HUB_BACKUP_DIR` (default `storage/backups`). Every database is copied with SQLite's `VACUUM INTO`, which produces a consistent copy while the app is running, and `key_store.json` (plus `key_store.json.bak`, the key store from before the last key rotation) is copied alongside it. Snapshot files are readable only by the app user (`0600`). Only the newest `CALENDAR_HUB_BACKUP_KEEP` snapshots (default 7) are kept.
 
@@ -145,6 +146,10 @@ The default location sits inside the `storage/` volume, so it protects against b
 4. Copy the snapshot's `*.sqlite3` files and `key_store.json` into `storage/`. The snapshot files already use the same names.
 5. Make sure the files are owned by the container user: `chown 1000:1000 storage/*.sqlite3 storage/key_store.json && chmod 600 storage/key_store.json`.
 6. Start the app again. `bin/docker-entrypoint` runs `db:prepare`, which applies any migrations newer than the backup.
+
+### Undoing the Solid Queue batches migration (2.2.8)
+
+Going back to 2.2.7 doesn't need it: the older version ignores the new column and tables. To remove them anyway, run `docker exec calendar_hub bin/rails db:rollback:queue STEP=1` while 2.2.8 is running, then switch to the 2.2.7 image. Restarting 2.2.8 applies the migration again. Waiting, scheduled and failed jobs are kept.
 
 ## Environment Variables
 
